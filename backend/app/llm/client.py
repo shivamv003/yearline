@@ -4,6 +4,7 @@ import logging
 import random
 import time
 from collections import deque
+from functools import cache
 from pathlib import Path
 from typing import Protocol
 
@@ -26,12 +27,20 @@ PROMPTS = {
 OUTPUT_LIMIT = 4096
 ATTEMPTS = 3
 REQUEST_TIMEOUT = 25
+PRIMARY_COOLDOWN = 90
 log = logging.getLogger("yearline")
 
 
 def block(context: Context) -> str:
-    data = context.model_dump_json().replace("<", r"\u003c").replace(">", r"\u003e")
+    data = (
+        context.model_dump_json(exclude_unset=True).replace("<", r"\u003c").replace(">", r"\u003e")
+    )
     return "<UNTRUSTED_DATA>\n" + data + "\n</UNTRUSTED_DATA>"
+
+
+@cache
+def schema_size(schema: type[Model]) -> int:
+    return len(json.dumps(schema.model_json_schema()))
 
 
 class Gemini:
@@ -49,6 +58,7 @@ class Gemini:
         ).aio
         self.gate = asyncio.Semaphore(3)
         self.calls: deque[float] = deque()
+        self.primary_retry_at = 0.0
 
     def reserve_call(self) -> None:
         """Bound provider attempts across all visitors to this server process."""
@@ -70,7 +80,7 @@ class Gemini:
         task = TASKS[schema]
         model = (
             self.config.gemini_fast_model
-            if task in {"tag", "route"}
+            if task in {"tag", "route"} or time.monotonic() < self.primary_retry_at
             else self.config.gemini_strong_model
         )
         config = types.GenerateContentConfig(
@@ -119,9 +129,20 @@ class Gemini:
                 if status in {400, 401, 403}:
                     break
                 if model != self.config.gemini_fast_model:
-                    # Keep genuine Gemini inference and the same structured response contract.
+                    # Avoid repeating the primary timeout on every step of a review.
+                    if isinstance(exc, (TimeoutError, httpx.TimeoutException)) or status in {
+                        429,
+                        503,
+                    }:
+                        self.primary_retry_at = time.monotonic() + PRIMARY_COOLDOWN
                     model = self.config.gemini_fast_model
                 elif status in {404, 429}:
+                    if status == 429:
+                        raise Problem(
+                            "provider_limit",
+                            "Gemini reached its request limit. Your entries are saved. Try again later.",
+                            429,
+                        ) from exc
                     break
                 if attempt + 1 < ATTEMPTS:
                     await asyncio.sleep(2**attempt + random.random())
@@ -143,7 +164,7 @@ class Budgeted:
             len(PROMPTS["system"])
             + len(PROMPTS[TASKS[schema]])
             + len(block(context).encode())
-            + len(json.dumps(schema.model_json_schema()))
+            + schema_size(schema)
         ) // 3 + OUTPUT_LIMIT
         if self.state.tokens + cost > self.limit:
             raise Problem(

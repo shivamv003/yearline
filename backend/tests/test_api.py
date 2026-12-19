@@ -1,7 +1,9 @@
 import json
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.api.security import Limits
 from app.core.config import Settings
 from app.llm.fake import FakeLLMClient
 from app.main import create_app
@@ -86,3 +88,39 @@ def test_security() -> None:
     with application(1) as a:
         a.get("/api/review")
         assert a.get("/api/review").status_code == 429
+
+
+def test_private_duplicate_at_capacity_revokes_story_and_cached_analysis() -> None:
+    cfg = Settings(database_url="sqlite+aiosqlite://", max_records=1)
+    with TestClient(create_app(cfg, FakeLLMClient())) as client:
+        note = "2025-05-11 Finished the Mango Compass prototype."
+        public = {"name": "team.txt", "data": note}
+        client.post("/api/upload", json={"files": [public]})
+        assert client.post("/api/analyze", json={}).json()["insights"]
+        assert client.post("/api/story", json={"tone": "concise"}).json()["story"]
+        private = {"name": "notes.txt", "data": "Another note\n" + note, "private": True}
+        state = client.post("/api/upload", json={"files": [private]}).json()
+        assert state["count"] == 1 and state["omitted"] == {"txt": 1}
+        assert not state["insights"] and state["story"] is None
+        assert client.get("/api/export/html").status_code == 404
+        result = client.post("/api/records/search", json={"search": "mango"}).json()
+        assert result["total"] == 1 and result["items"][0]["visibility"] == "private"
+        client.cookies.clear()
+        assert client.post("/api/records/search", json={"search": "mango"}).json()["total"] == 0
+
+
+def test_empty_question_workspace_and_invalid_privacy_range() -> None:
+    with application() as client:
+        assert client.post("/api/ask", json={"question": "Why?"}).json()["code"] == "empty"
+        rule = {"start": "2025-12-01", "end": "2025-01-01", "visibility": "private"}
+        assert client.post("/api/privacy", json=rule).json()["code"] == "filter"
+
+
+def test_limiter_bounds_memory_and_releases_inactive_keys() -> None:
+    limits = Limits(2)
+    limits.MAX_KEYS = 2
+    with patch("app.api.security.time.monotonic", side_effect=[0, 1, 2, 3, 61, 61]):
+        assert limits.allow("a") and limits.allow("b") and limits.allow("a")
+        assert not limits.allow("c")
+        assert limits.allow("c") and limits.allow("a")
+    assert set(limits.entries) == {"a", "c"}

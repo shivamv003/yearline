@@ -29,6 +29,31 @@ def number(raw: str | None) -> float | None:
         return None
 
 
+def expense(row: Evidence) -> float | None:
+    for field in ("amount", "cost", "spend"):
+        value = number(row.metadata.get(field))
+        if value is not None:
+            return value
+    return None
+
+
+def reported_energy(text: str) -> Literal["low", "high"] | None:
+    """Recover unambiguous first-person statements missed during tagging."""
+    signals = set(
+        re.findall(
+            r"(?:^|[.!?\n])\s*(?:i |we )?(?:felt|feel|feeling) (?:very |so |really )?"
+            r"(energized|energised|rested|drained|exhausted|tired)\b",
+            text.casefold(),
+        )
+    )
+    positive = {"energized", "energised", "rested"}
+    if signals and signals <= positive:
+        return "high"
+    if signals and signals.isdisjoint(positive):
+        return "low"
+    return None
+
+
 def period(e: Evidence) -> str:
     return e.timestamp.strftime("%Y-%m") if e.timestamp else "Undated"
 
@@ -43,9 +68,7 @@ def summarize(rows: list[Evidence], tags: dict[str, Tag]) -> list[Month]:
     for e in rows:
         key = period(e)
         examples.setdefault(key, []).append(e.id)
-        amount = number(
-            e.metadata.get("amount") or e.metadata.get("cost") or e.metadata.get("spend")
-        )
+        amount = expense(e)
         tag = tags.get(e.content_hash)
         data.append(
             dict(
@@ -79,13 +102,19 @@ def summarize(rows: list[Evidence], tags: dict[str, Tag]) -> list[Month]:
 
 
 def gaps(months: list[Month]) -> list[str]:
-    present = {int(m.month[-2:]) for m in months if m.month != "Undated"}
-    missing = [calendar.month_name[m] for m in range(1, 13) if m not in present]
-    result = []
-    if missing:
-        result.append(
-            "No dated evidence for " + ", ".join(missing) + ". Gaps do not imply inactivity."
-        )
+    years: dict[str, set[int]] = {}
+    for month in months:
+        if month.month != "Undated":
+            years.setdefault(month.month[:4], set()).add(int(month.month[-2:]))
+    result = [] if years else ["No dated entries. Add dates to compare months."]
+    for year, present in years.items():
+        missing = [calendar.month_name[m] for m in range(1, 13) if m not in present]
+        if missing:
+            result.append(
+                f"No dated evidence in {year} for "
+                + ", ".join(missing)
+                + ". Gaps do not imply inactivity."
+            )
     if not any(m.drained + m.energized for m in months):
         result.append("No clear energy signals. Add notes on how the work felt.")
     if not any(m.expenses for m in months):

@@ -9,7 +9,7 @@ import {
   message,
 } from "./api";
 
-export function useRecords(query: string, revision = 0) {
+export function useRecords(query: string, revision = 0, page?: number) {
   const [result, set] = useState<Records>();
   const [error, fail] = useState("");
   useEffect(() => {
@@ -17,7 +17,11 @@ export function useRecords(query: string, revision = 0) {
     set(undefined);
     fail("");
     const timer = setTimeout(() => {
-      request("records?" + query)
+      const response =
+        page === undefined
+          ? request("records?ids=" + encodeURIComponent(query))
+          : request("records/search", { page, search: query });
+      response
         .then((r) => r.json())
         .then((data: Records) => {
           if (active) set(data);
@@ -30,7 +34,7 @@ export function useRecords(query: string, revision = 0) {
       active = false;
       clearTimeout(timer);
     };
-  }, [query, revision]);
+  }, [query, revision, page]);
   return { result, error };
 }
 export function Source({ item }: { item: Evidence }) {
@@ -50,7 +54,7 @@ export function Source({ item }: { item: Evidence }) {
   );
 }
 function Linked({ ids }: { ids: string[] }) {
-  const { result, error } = useRecords("ids=" + ids.join(","));
+  const { result, error } = useRecords(ids.join(","));
   return error ? (
     <p role="alert">{error}</p>
   ) : !result ? (

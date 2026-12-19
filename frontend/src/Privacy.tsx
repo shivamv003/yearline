@@ -21,10 +21,7 @@ export default function Privacy({
     [page, select] = useState(1),
     [confirm, show] = useState(false),
     [error, fail] = useState("");
-  const { result, error: loadError } = useRecords(
-    "page=" + page + "&search=" + encodeURIComponent(query),
-    state.version,
-  );
+  const { result, error: loadError } = useRecords(query, state.version, page);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -109,6 +106,7 @@ export default function Privacy({
           <h3>Source entries</h3>
           <input
             type="search"
+            maxLength={100}
             value={query}
             aria-label="Search sources"
             placeholder="Search sources"
@@ -123,9 +121,15 @@ export default function Privacy({
             <p>Loading…</p>
           ) : (
             <>
-              <p>{result.total} entries</p>
+              <p role="status">
+                {result.total} {result.total === 1 ? "entry" : "entries"}
+              </p>
               {result.items.map((r) => (
-                <div key={r.id}>
+                <div
+                  key={r.id}
+                  role="group"
+                  aria-label={`${r.source}, ${r.timestamp?.slice(0, 10) ?? "Undated"}`}
+                >
                   <Source item={r} />
                   <button
                     disabled={busy}

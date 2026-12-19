@@ -97,7 +97,7 @@ def calendar_rows(body: str) -> Iterator[dict[str, str]]:
             "text": props["SUMMARY"] + " " + props.get("DESCRIPTION", ""),
             "date": start,
             "visibility": "private"
-            if props.get("CLASS", "").upper() in {"PRIVATE", "CONFIDENTIAL"}
+            if props.get("CLASS", "").strip().upper() in {"PRIVATE", "CONFIDENTIAL"}
             else "public",
         }
         a, b = timestamp(start), timestamp(calendar_date(lines, "DTEND", props.get("DTEND", "")))
@@ -152,7 +152,7 @@ def rows(body: str, ext: str) -> Iterator[dict[str, str]]:
 def normalize(row: dict[str, str], source: str, ext: str, private: bool) -> Evidence | None:
     date_value = next((row[k] for k in DATE_KEYS if row.get(k)), "")
     hidden = private or any(
-        row.get(k, "").lower() in PRIVATE for k in ("visibility", "private", "is_private")
+        row.get(k, "").strip().lower() in PRIVATE for k in ("visibility", "private", "is_private")
     )
     data = {
         k: v
@@ -196,7 +196,7 @@ def ingest(
             body = decode(file)
             if body:
                 for index, row in enumerate(rows(body, ext)):
-                    if index >= ROW_LIMIT or len(known) >= limit:
+                    if index >= ROW_LIMIT:
                         report.skip("Record limit reached, remaining rows omitted")
                         break
                     e = normalize(row, name, ext, file.private)
@@ -206,6 +206,9 @@ def ingest(
                         if e.visibility == "private":
                             known[e.content_hash].visibility = "private"
                         report.skip("Duplicate")
+                    elif len(known) >= limit:
+                        # Later duplicates may still tighten visibility at capacity.
+                        report.skip("Record limit reached")
                     else:
                         known[e.content_hash] = e
                         report.accepted += 1

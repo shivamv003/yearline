@@ -46,6 +46,29 @@ class Style(Model):
     tone: Tone
 
 
+class SourceSearch(Model):
+    page: int = Field(default=1, ge=1)
+    search: str = Field(default="", max_length=100)
+
+
+def source_page(ws: Workspace, page: int, search: str, ids: str = "") -> dict[str, object]:
+    keys = set(ids.split(",")) if ids else set()
+    needle = search.casefold()
+    size = 100 if ids else 10
+    start = (page - 1) * size
+    items = []
+    total = 0
+    for row in ws.rows:
+        if keys and row.id not in keys:
+            continue
+        if needle and needle not in (row.text + " " + row.source).casefold():
+            continue
+        if start <= total < start + size:
+            items.append(row.model_dump(mode="json", exclude={"content_hash", "metadata"}))
+        total += 1
+    return {"total": total, "items": items}
+
+
 def snapshot(ws: Workspace, settings: Settings) -> dict[str, object]:
     return {
         **ws.review.model_dump(mode="json", exclude={"tags", "tokens"}),
@@ -83,8 +106,8 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
                 await repo.save(ws)
             raise
 
-    async def save(ws: Workspace, rows: bool = False) -> dict[str, object]:
-        await repo.save(ws, write_rows=rows)
+    async def save(ws: Workspace) -> dict[str, object]:
+        await repo.save(ws)
         return snapshot(ws, settings)
 
     @api.get("/review")
@@ -98,21 +121,14 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
         search: Annotated[str, Query(max_length=100)] = "",
         ids: Annotated[str, Query(max_length=2048)] = "",
     ) -> dict[str, object]:
-        keys = set(ids.split(","))
-        matches = [
-            r
-            for r in ws.rows
-            if (not ids or r.id in keys)
-            and search.casefold() in (r.text + " " + r.source).casefold()
-        ]
-        size = 100 if ids else 10
-        return {
-            "total": len(matches),
-            "items": [
-                r.model_dump(mode="json", exclude={"content_hash", "metadata"})
-                for r in matches[(page - 1) * size : page * size]
-            ],
-        }
+        return source_page(ws, page, search, ids)
+
+    @api.post("/records/search")
+    async def search_sources(
+        ws: Annotated[Workspace, Depends(workspace)], body: SourceSearch
+    ) -> dict[str, object]:
+        # Sensitive search terms stay out of URLs and proxy access logs.
+        return source_page(ws, body.page, body.search)
 
     async def add(ws: Workspace, files: list[Upload]) -> dict[str, object]:
         before = {r.id: r.visibility for r in ws.rows}
@@ -121,7 +137,8 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
             ws.review.changed(new_data=True)
             if any(r.id in before and before[r.id] != r.visibility for r in ws.rows):
                 ws.review.tags.clear()
-        return {**await save(ws, True), "reports": [r.model_dump() for r in reports]}
+            await repo.save(ws, write_rows=True)
+        return {**snapshot(ws, settings), "reports": [r.model_dump() for r in reports]}
 
     @api.post("/upload")
     async def upload(
@@ -138,10 +155,14 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
         ws: Annotated[Workspace, Depends(workspace)], body: Rule
     ) -> dict[str, object]:
         changed = apply(ws, body)
-        return {**await save(ws, True), "changed": changed}
+        if changed:
+            await repo.save(ws, write_rows=True)
+        return {**snapshot(ws, settings), "changed": changed}
 
     @api.post("/analyze")
     async def analysis(ws: Annotated[Workspace, Depends(workspace)]) -> dict[str, object]:
+        if ws.review.insights:
+            return snapshot(ws, settings)
         async with generation(ws) as llm:
             await analyze(ws, llm)
         return await save(ws)

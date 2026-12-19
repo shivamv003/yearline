@@ -42,3 +42,8 @@ def test_cells() -> None:
     for prefix in (" =", "-", "+", "@"):
         assert safe_cell(prefix + "DDE").startswith("'")
     assert safe_cell("ok") == "ok"
+
+
+def test_visibility_survives_whitespace_and_case() -> None:
+    csv = Upload(name="a.csv", data="date,visibility,note\n2025-02-01, Private ,Hello")
+    assert ingest([csv], [], 10)[0][0].visibility == "private"

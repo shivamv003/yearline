@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from sqlalchemy import Column, Float, Integer, MetaData, String, Table, Text, delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import Problem
@@ -102,7 +103,20 @@ class SQLRepository:
                 if saved.rowcount != 1:
                     raise Problem("conflict", "Your review changed. Refresh and try again.", 409)
             else:
-                await conn.execute(sessions.insert().values(session_id=ws.key, **values))
+                # A cookie may outlive its review between scheduled cleanups.
+                expired = await conn.execute(
+                    delete(sessions).where(
+                        sessions.c.session_id == ws.key, sessions.c.expires <= self.now()
+                    )
+                )
+                if expired.rowcount:
+                    await conn.execute(delete(records).where(records.c.session_id == ws.key))
+                try:
+                    await conn.execute(sessions.insert().values(session_id=ws.key, **values))
+                except IntegrityError as exc:
+                    raise Problem(
+                        "conflict", "Your review changed. Refresh and try again.", 409
+                    ) from exc
             if write_rows:
                 await conn.execute(delete(records).where(records.c.session_id == ws.key))
                 if ws.rows:

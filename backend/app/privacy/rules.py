@@ -22,6 +22,8 @@ class Rule(Model):
 
 def apply(ws: Workspace, rule: Rule) -> int:
     word = (rule.keyword or "").strip().casefold()
+    if rule.start and rule.end and rule.start > rule.end:
+        raise Problem("filter", "The start date must be on or before the end date.")
     if not any([word, rule.id, rule.source, rule.start, rule.end]):
         raise Problem("filter", "Choose a record, source, keyword or date range.")
     count = 0

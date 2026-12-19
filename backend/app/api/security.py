@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 
 from fastapi import Request, Response
@@ -33,20 +33,25 @@ def error(exc: Problem) -> JSONResponse:
 
 
 class Limits:
+    MAX_KEYS = 4096
+
     def __init__(self, limit: int):
         self.limit = limit
-        self.entries: dict[str, deque[float]] = {}
+        self.entries: OrderedDict[str, deque[float]] = OrderedDict()
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
-        if len(self.entries) > 4096:
-            self.entries = {k: v for k, v in self.entries.items() if v and v[-1] > now - 60}
+        while self.entries and next(iter(self.entries.values()))[-1] <= now - 60:
+            self.entries.popitem(last=False)
+        if key not in self.entries and len(self.entries) >= self.MAX_KEYS:
+            return False
         queue = self.entries.setdefault(key, deque())
         while queue and queue[0] <= now - 60:
             queue.popleft()
         if len(queue) >= self.limit:
             return False
         queue.append(now)
+        self.entries.move_to_end(key)
         return True
 
 
@@ -97,8 +102,10 @@ class Security(BaseHTTPMiddleware):
         request.state.key = key
         async with self.locks[int(key[:4], 16) % len(self.locks)]:
             response = await call_next(request)
-        if request.method == "DELETE":
-            response.delete_cookie(COOKIE)
+        if request.method == "DELETE" and response.status_code < 300:
+            response.delete_cookie(
+                COOKIE, secure=self.settings.secure_cookie, httponly=True, samesite="strict"
+            )
         elif response.status_code < 400:
             response.set_cookie(
                 COOKIE,

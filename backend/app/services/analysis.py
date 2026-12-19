@@ -2,7 +2,7 @@ import asyncio
 import secrets
 from itertools import batched
 
-from app.analytics.metrics import gaps, summarize
+from app.analytics.metrics import gaps, reported_energy, summarize
 from app.core.config import Problem
 from app.domain.models import Evidence, Insight, Tag
 from app.llm.client import LLMClient
@@ -44,9 +44,17 @@ async def enrich(ws: Workspace, client: LLMClient) -> None:
         mapped = {
             tag.id: Tag.model_validate(tag.model_dump(exclude={"id"})) for tag in labels.labels
         }
-        for e in items:
-            if e.id in mapped:
-                state.tags[e.content_hash] = mapped[e.id]
+        for row in items:
+            tag = mapped.get(row.id)
+            if tag is None or tag.energy == "neutral":
+                energy = reported_energy(row.text)
+                if energy:
+                    tag = tag or Tag(
+                        theme="unspecified", mood="unspecified", energy=energy, notable=False
+                    )
+                    tag.energy = energy
+            if tag:
+                state.tags[row.content_hash] = tag
 
     groups = (
         batch_rows
@@ -60,11 +68,13 @@ async def enrich(ws: Workspace, client: LLMClient) -> None:
             if not isinstance(failure, Problem):
                 raise failure
             break
-    if len(state.tags) < len(ws.rows):
-        state.notices.append("Some entries could not be tagged. Energy signals may be incomplete.")
     if missing or not state.months:
         state.months = await asyncio.to_thread(summarize, ws.rows, state.tags)
     state.gaps = gaps(state.months)
+    if len(state.tags) < len(ws.rows):
+        warning = "Some entries could not be tagged. Energy signals may be incomplete."
+        state.notices.append(warning)
+        state.gaps.append(warning)
 
 
 async def analyze(ws: Workspace, client: LLMClient) -> None:
@@ -111,3 +121,8 @@ async def analyze(ws: Workspace, client: LLMClient) -> None:
             state.insights.append(Insight(id=secrets.token_hex(6), versions=[v]))
     if not state.insights:
         state.gaps.append("No supported findings yet. Add dated examples or a retrospective.")
+    elif not any(item.selected.type == "blind_spot" for item in state.insights):
+        state.gaps.append(
+            "This review found no clear blind spot. Add a follow-up on a change you tried "
+            "or a teammate’s perspective to check what you may have missed."
+        )

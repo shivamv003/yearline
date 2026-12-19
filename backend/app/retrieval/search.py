@@ -1,4 +1,5 @@
 import re
+from itertools import islice, zip_longest
 
 from app.analytics.metrics import Query, period
 from app.domain.models import Evidence, Model, Tag
@@ -7,6 +8,7 @@ from app.domain.models import Evidence, Model, Tag
 class Snippet(Model):
     id: str
     month: str
+    source_type: str = ""
     date: str = ""
     text: str
     energy: str = ""
@@ -45,18 +47,16 @@ def pack(rows: list[Evidence], tags: dict[str, Tag], *, balanced: bool = False) 
         groups: dict[str, list[Evidence]] = {}
         for e in rows:
             groups.setdefault(period(e), []).append(e)
-        rows = [
-            group[i]
-            for i in range(min(MAX_SNIPPETS, max(map(len, groups.values()), default=0)))
-            for group in groups.values()
-            if i < len(group)
-        ]
+        # Stop after the prompt window even when the import spans many years.
+        rounds = zip_longest(*groups.values())
+        rows = list(islice((r for batch in rounds for r in batch if r is not None), MAX_SNIPPETS))
     budget = CONTEXT_BYTES
     result = []
     for e in rows[:MAX_SNIPPETS]:
         tag = tags.get(e.content_hash)
         item = Snippet(
             id=e.id,
+            source_type=e.source_type,
             month=period(e),
             date=e.timestamp.date().isoformat() if e.timestamp else "",
             text=e.text[:500],

@@ -52,26 +52,31 @@ async def test_gemini_adapter(caplog: pytest.LogCaptureFixture) -> None:
 
 
 async def test_synthesis_timeout_retries_with_gemini_and_same_schema() -> None:
-    cfg = Settings(gemini_api_key=SecretStr("test"), gemini_hourly_call_limit=2)
+    cfg = Settings(gemini_api_key=SecretStr("test"), gemini_hourly_call_limit=4)
     provider = Gemini(cfg)
     response = types.GenerateContentResponse(
         candidates=[
             types.Candidate(content=types.Content(parts=[types.Part(text='{"insights":[]}')]))
         ]
     )
-    generate = AsyncMock(side_effect=[TimeoutError(), response])
+    generate = AsyncMock(side_effect=[TimeoutError(), response, response, response])
     try:
         with (
             patch("google.genai.models.AsyncModels.generate_content", generate),
             patch("app.llm.client.asyncio.sleep", new_callable=AsyncMock),
         ):
             result = await provider.generate(Findings, Context())
+            await provider.generate(Findings, Context())
+            provider.primary_retry_at = 0
+            await provider.generate(Findings, Context())
         assert result.insights == []
-        first, second = generate.await_args_list
+        first, second, during_cooldown, recovered = generate.await_args_list
         assert first.kwargs["model"] == cfg.gemini_strong_model
         assert second.kwargs["model"] == cfg.gemini_fast_model
         assert first.kwargs["config"] == second.kwargs["config"]
         assert first.kwargs["contents"] == second.kwargs["contents"]
-        assert len(provider.calls) == 2
+        assert during_cooldown.kwargs["model"] == cfg.gemini_fast_model
+        assert recovered.kwargs["model"] == cfg.gemini_strong_model
+        assert len(provider.calls) == 4
     finally:
         await provider.client.aclose()

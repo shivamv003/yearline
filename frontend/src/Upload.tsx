@@ -69,6 +69,11 @@ export default function Upload({ state, busy, run, privacy, go }: Props) {
           personal analysis.
         </p>
       )}
+      {state.mode === "fake" && (
+        <p className="assurance">
+          Offline demo · Local rules generate this review. Gemini is off.
+        </p>
+      )}
       {state.count > 0 && (
         <section ref={ready} className="card ready" aria-live="polite">
           <div>
@@ -133,13 +138,29 @@ export default function Upload({ state, busy, run, privacy, go }: Props) {
                   setNote("");
               }}
             >
+              <label htmlFor="pasted-entries">Paste your entries</label>
+              <p className="muted" id="format-help">
+                {format === "csv" &&
+                  "Start with column names such as date, description, amount."}
+                {format === "ics" &&
+                  "Paste an iCalendar export starting with BEGIN:VCALENDAR."}
+                {format === "json" &&
+                  "Use a list of entries with “date” and “text” fields."}
+                {(format === "txt" || format === "md") &&
+                  "Use one entry per line. Start with a date like 2025-03-14, then describe what happened."}
+              </p>
               <textarea
+                id="pasted-entries"
+                aria-describedby="format-help"
                 required
                 maxLength={300000}
-                aria-label="Paste your entries"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="2025-03-14 A long day of meetings left me tired…"
+                placeholder={
+                  format === "txt" || format === "md"
+                    ? "2025-03-14 A long day of meetings left me tired…"
+                    : undefined
+                }
               />
               <div className="spread">
                 <select
@@ -207,21 +228,25 @@ export default function Upload({ state, busy, run, privacy, go }: Props) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          {state.reports?.map((r, i) => (
-            <p className="report" key={i}>
-              {r.source} · {r.accepted} added, {r.skipped} skipped{" "}
-              {Object.entries(r.reasons)
-                .map(([why, n]) => why + " (" + n + ")")
-                .join(", ")}
-            </p>
-          ))}
+          <div role="status">
+            {state.reports?.map((r, i) => (
+              <p className="report" key={i}>
+                {r.source} · {r.accepted} added, {r.skipped} skipped{" "}
+                {Object.entries(r.reasons)
+                  .map(([why, n]) => why + " (" + n + ")")
+                  .join(", ")}
+              </p>
+            ))}
+          </div>
         </section>
         <aside className="card sample">
           <img src="/journal.svg" width="260" height="137" alt="" />
           <h2>Try a sample year</h2>
           <p>
-            Explore a full review with sample journal entries, calendar events,
-            and expenses.
+            Explore a fictional year of journal entries, calendar events and
+            expenses.{" "}
+            {state.count > 0 &&
+              "Loading it adds these records to your current review."}
           </p>
           <button
             className="secondary"

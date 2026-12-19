@@ -126,8 +126,14 @@ const Metrics = memo(function Metrics({
   return (
     <details className="card">
       <summary>Monthly activity · {months.length} periods</summary>
-      <div className="table">
-        <table>
+      <div
+        className="table"
+        role="region"
+        aria-label="Monthly activity"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll wide tables with arrow keys.
+        tabIndex={0}
+      >
+        <table aria-label="Monthly totals">
           <thead>
             <tr>
               {[
@@ -140,14 +146,16 @@ const Metrics = memo(function Metrics({
                 "Low energy",
                 "High energy",
               ].map((s) => (
-                <th key={s}>{s}</th>
+                <th key={s} scope="col">
+                  {s}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.month}>
-                <td>{m.month}</td>
+                <th scope="row">{m.month}</th>
                 <td>
                   {m.entries} {m.unusual_load && <strong>· High</strong>}
                 </td>
@@ -186,9 +194,11 @@ export default function Insights(props: Props) {
       {!!state.gaps.length && (
         <aside className="warning">
           <strong>Where the evidence is thin</strong>
-          {state.gaps.map((g) => (
-            <p key={g}>{g}</p>
-          ))}
+          {state.gaps
+            .filter((g) => !state.notices.includes(g))
+            .map((g) => (
+              <p key={g}>{g}</p>
+            ))}
         </aside>
       )}
       {!state.insights.length && <Empty {...props} />}

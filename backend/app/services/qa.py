@@ -1,6 +1,6 @@
 import asyncio
 
-from app.analytics.metrics import Query, label, number, period, summarize
+from app.analytics.metrics import Query, expense, label, number, period, summarize
 from app.core.config import Problem
 from app.domain.models import Answer, Evidence, Response
 from app.llm.client import LLMClient
@@ -26,7 +26,7 @@ def metrics(ws: Workspace, q: Query, rows: list[Evidence]) -> tuple[str, list[Ev
         if q.metric == "events":
             return r.source_type == "ics"
         if q.metric == "spend":
-            return any(number(r.metadata.get(k)) is not None for k in ("amount", "spend", "cost"))
+            return expense(r) is not None
         return True
 
     candidates = [r for r in rows if matches(r)]
@@ -52,12 +52,15 @@ def metrics(ws: Workspace, q: Query, rows: list[Evidence]) -> tuple[str, list[Ev
         + "."
     )
     examples = [next(r for r in candidates if period(r) == m.month) for m in top]
-    return result, examples + [r for r in candidates if r not in examples]
+    shown = {r.id for r in examples}
+    return result, examples + [r for r in candidates if r.id not in shown]
 
 
 async def ask(ws: Workspace, client: LLMClient, question: str) -> Answer:
     state = ws.review
-    if not state.months and ws.rows:
+    if not ws.rows:
+        raise Problem("empty", "Add some sources first.")
+    if not state.months:
         await enrich(ws, client)
     c = Context(
         question=question, history=[t for a in state.chat[-4:] for t in (a.question, a.answer)]
@@ -74,6 +77,7 @@ async def ask(ws: Workspace, client: LLMClient, question: str) -> Answer:
         item = Answer(
             **validated.model_dump(),
             question=question,
+            calculation=c.tool_result,
             derived_from_private=any(r.visibility == "private" for r in ws.rows),
         )
     except Problem as exc:

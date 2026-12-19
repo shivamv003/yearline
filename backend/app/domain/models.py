@@ -82,6 +82,7 @@ class Response(Citation):
 
 class Answer(Response):
     question: str
+    calculation: str = ""
     derived_from_private: bool
 
 

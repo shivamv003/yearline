@@ -5,6 +5,7 @@ import axe from "axe-core";
 import Upload from "./Upload";
 import Insights from "./Insights";
 import Story from "./Story";
+import Ask from "./Ask";
 import { type State, type Props } from "./api";
 
 const state: State = {
@@ -46,6 +47,9 @@ it("supports keyboard paste, privacy and sample import", async () => {
   expect(screen.getByRole("button", { name: "Files" })).toHaveFocus();
   await user.tab();
   await user.keyboard("{Enter}");
+  expect(screen.getByRole("textbox")).toHaveAccessibleDescription(
+    /one entry per line/,
+  );
   await user.type(screen.getByRole("textbox"), "A private note");
   await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByText("Add entries"));
@@ -135,4 +139,28 @@ it("disables generation when nothing is public", () => {
   );
   expect(screen.getByText("Generate story")).toBeDisabled();
   expect(screen.queryByText("Markdown")).not.toBeInTheDocument();
+});
+
+it("announces an answer and distinguishes recorded totals from interpretation", async () => {
+  const answer = {
+    question: "How much did I spend in March?",
+    calculation: "Recorded spending · 300 total.",
+    answer: "The two purchases were printing and supplies.",
+    confidence: "medium" as const,
+    evidence_ids: ["a", "b"],
+    caveats: [],
+    derived_from_private: false,
+  };
+  const { container } = render(
+    <main>
+      <Ask {...props} state={{ ...state, count: 2, chat: [answer] }} delta="" />
+    </main>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(answer.question);
+  expect(screen.getByText(/300 total/)).toBeVisible();
+  expect(screen.getByText(answer.answer)).toBeVisible();
+  const result = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(result.violations.map((v) => v.id)).toEqual([]);
 });

@@ -34,6 +34,7 @@ export interface Insight {
 interface Answer extends Citation {
   question: string;
   answer: string;
+  calculation?: string;
 }
 interface Month {
   month: string;

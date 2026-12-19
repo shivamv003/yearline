@@ -59,12 +59,22 @@ export default function Ask(props: Props & { delta: string }) {
             ))}
           </div>
           {delta && <p className="card">{delta}</p>}
+          <div role="status" className="sr-only">
+            {state.chat.length > 0 &&
+              `Answer ready for ${state.chat.at(-1)?.question}`}
+          </div>
           {state.chat
             .slice()
             .reverse()
             .map((item, i) => (
               <article key={state.chat.length - i} className="card">
                 <h2>{item.question}</h2>
+                {item.calculation &&
+                  !item.answer.includes(item.calculation) && (
+                    <p className="calculation">
+                      <strong>From your records</strong> {item.calculation}
+                    </p>
+                  )}
                 <p>{item.answer}</p>
                 <Support item={item} />
               </article>
