@@ -18,6 +18,8 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
     secure_cookie: bool = False
+    render_external_url: str | None = None
+    gemini_hourly_call_limit: int = Field(default=0, ge=0)
     ttl_hours: int = Field(default=24, ge=1)
     token_budget: int = Field(default=250000, ge=1)
     requests_per_minute: int = Field(default=120, ge=1)

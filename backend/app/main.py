@@ -25,6 +25,11 @@ def create_app(
     storage: Repository | None = None,
 ) -> FastAPI:
     cfg = config or Settings()
+    if cfg.render_external_url:
+        origin = cfg.render_external_url.rstrip("/")
+        if not origin.startswith("https://") or not origin.endswith(".onrender.com"):
+            raise ValueError("Invalid Render origin")
+        cfg = cfg.model_copy(update={"origins": [origin], "secure_cookie": True})
     for name in (
         "httpx",
         "httpcore",
@@ -61,6 +66,11 @@ def create_app(
                 await model.client.aclose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/healthz")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "mode": cfg.llm_mode}
+
     app.add_middleware(Security, settings=cfg)
     app.add_middleware(
         CORSMiddleware,

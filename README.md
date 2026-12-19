@@ -6,6 +6,12 @@ Yearline turns journals, calendar exports, expenses, activity logs and retrospec
 
 ## Quick start
 
+### Deploy with Gemini on Render
+
+[Deploy Yearline to Render](https://render.com/deploy?repo=https://github.com/shivamv003/yearline) uses the free Docker service in `render.yaml`. Enter the Gemini key in Render's secret field. Keep it out of source control. The server accepts the exact Render HTTPS origin and sets secure session cookies. The `/healthz` endpoint reports the configured mode without calling Gemini.
+
+The public service shares an in-memory limit of 60 Gemini call attempts per rolling hour across visitors. Restarts reset this counter. Set provider quotas to control costs. Free service SQLite storage is ephemeral and may be lost on spin-down, restart or redeploy. Use an external PostgreSQL database for durable sessions.
+
 From the project root, with Docker Desktop or Docker Engine and Compose 2.24 or later, run
 
 ```sh

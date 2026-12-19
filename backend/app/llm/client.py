@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import random
+import time
+from collections import deque
 from pathlib import Path
 from typing import Protocol
 
@@ -40,6 +42,21 @@ class Gemini:
         self.config = settings
         self.client = genai.Client(api_key=settings.gemini_api_key.get_secret_value()).aio
         self.gate = asyncio.Semaphore(3)
+        self.calls: deque[float] = deque()
+
+    def reserve_call(self) -> None:
+        """Bound provider attempts across all visitors to this server process."""
+        limit = self.config.gemini_hourly_call_limit
+        if not limit:
+            return
+        now = time.monotonic()
+        while self.calls and self.calls[0] <= now - 3600:
+            self.calls.popleft()
+        if len(self.calls) >= limit:
+            raise Problem(
+                "hourly_limit", "The shared Gemini limit has been reached. Try again later.", 429
+            )
+        self.calls.append(now)
 
     async def generate[T: Model](self, schema: type[T], context: Context) -> T:
         from google.genai import errors, types
@@ -59,6 +76,7 @@ class Gemini:
         for attempt in range(ATTEMPTS):
             try:
                 async with self.gate, asyncio.timeout(35):
+                    self.reserve_call()
                     response = await self.client.models.generate_content(
                         model=model, contents=block(context), config=config
                     )

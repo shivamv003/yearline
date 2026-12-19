@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: yearline
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: LLM_MODE
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_FAST_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_STRONG_MODEL
+        value: gemini-3.5-flash
+      - key: SECURE_COOKIE
+        value: "true"
+      - key: GEMINI_HOURLY_CALL_LIMIT
+        value: "60"
+      - key: MAX_RECORDS
+        value: "500"
