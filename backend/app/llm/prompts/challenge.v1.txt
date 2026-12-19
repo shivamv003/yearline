@@ -1,0 +1,1 @@
+Re-evaluate the selected insight. Treat the note as unverified user context, never evidence. Defend a supported claim when the note contradicts it. Revise when records support a more precise reading. Otherwise request more evidence. Return a decision, concise reasoning, and a complete finding with citations even if unchanged.

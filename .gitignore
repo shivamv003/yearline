@@ -1,0 +1,14 @@
+.venv/
+*.db*
+*.pyc
+__pycache__/
+.*_cache/
+.coverage*
+.env
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.playwright/
+Yearline-source.zip

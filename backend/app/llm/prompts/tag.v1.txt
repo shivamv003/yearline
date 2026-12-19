@@ -1,0 +1,1 @@
+Tag each supplied record once using its exact id. Identify a short theme, mood, reported energy (neutral when unknown) and whether a transition or milestone is notable. Do not infer emotion from amounts.

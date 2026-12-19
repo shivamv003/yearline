@@ -1,0 +1,1 @@
+Answer the question using tool_result and cited records only. Quote precomputed metrics exactly. Never calculate or estimate totals from records. Explain possible reasons with concrete evidence and counterexamples. If unsupported, return empty evidence_ids and say what is missing. History is conversational context only.
