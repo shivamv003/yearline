@@ -25,6 +25,7 @@ PROMPTS = {
 }
 OUTPUT_LIMIT = 4096
 ATTEMPTS = 3
+REQUEST_TIMEOUT = 25
 log = logging.getLogger("yearline")
 
 
@@ -36,11 +37,16 @@ def block(context: Context) -> str:
 class Gemini:
     def __init__(self, settings: Settings):
         from google import genai
+        from google.genai import types
 
         if not settings.gemini_api_key.get_secret_value():
             raise RuntimeError("Set GEMINI_API_KEY or use LLM_MODE=fake.")
         self.config = settings
-        self.client = genai.Client(api_key=settings.gemini_api_key.get_secret_value()).aio
+        # Own retries here so each network attempt counts toward the shared limit.
+        self.client = genai.Client(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
+        ).aio
         self.gate = asyncio.Semaphore(3)
         self.calls: deque[float] = deque()
 
@@ -75,14 +81,20 @@ class Gemini:
         )
         for attempt in range(ATTEMPTS):
             try:
-                async with self.gate, asyncio.timeout(35):
+                async with self.gate, asyncio.timeout(REQUEST_TIMEOUT):
                     self.reserve_call()
                     response = await self.client.models.generate_content(
                         model=model, contents=block(context), config=config
                     )
                 usage = response.usage_metadata
                 log.info(
-                    json.dumps({"task": task, "tokens": usage.total_token_count if usage else None})
+                    json.dumps(
+                        {
+                            "task": task,
+                            "model": model,
+                            "tokens": usage.total_token_count if usage else None,
+                        }
+                    )
                 )
                 return schema.model_validate_json(response.text or "")
             except (
@@ -92,7 +104,24 @@ class Gemini:
                 ValidationError,
                 ValueError,
             ) as exc:
-                if isinstance(exc, errors.APIError) and exc.code in {400, 401, 403, 404}:
+                status = exc.code if isinstance(exc, errors.APIError) else None
+                log.warning(
+                    json.dumps(
+                        {
+                            "task": task,
+                            "model": model,
+                            "attempt": attempt + 1,
+                            "error": type(exc).__name__,
+                            "status": status,
+                        }
+                    )
+                )
+                if status in {400, 401, 403}:
+                    break
+                if model != self.config.gemini_fast_model:
+                    # Keep genuine Gemini inference and the same structured response contract.
+                    model = self.config.gemini_fast_model
+                elif status in {404, 429}:
                     break
                 if attempt + 1 < ATTEMPTS:
                     await asyncio.sleep(2**attempt + random.random())
