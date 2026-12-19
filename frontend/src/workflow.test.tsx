@@ -6,6 +6,7 @@ import Upload from "./Upload";
 import Insights from "./Insights";
 import Story from "./Story";
 import Ask from "./Ask";
+import Login from "./Login";
 import { type State, type Props } from "./api";
 
 const state: State = {
@@ -34,6 +35,39 @@ const props: Props = {
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("offers accessible demo access and keeps unrelated credentials local", async () => {
+  const user = userEvent.setup();
+  const demo = { email: "demo@yearline.example", password: "YearlineDemo" };
+  const onLogin = vi.fn();
+  const fetch = vi.fn().mockResolvedValue(Response.json(state));
+  vi.stubGlobal("fetch", fetch);
+  const { container } = render(
+    <Login demo={demo} mode="gemini" onLogin={onLogin} />,
+  );
+  const password = screen.getByLabelText("Password");
+  expect(screen.getByText(demo.email)).toBeVisible();
+  expect(screen.getByText(demo.password)).toBeVisible();
+  expect(screen.getByLabelText("Email")).toHaveValue(demo.email);
+  await user.click(screen.getByRole("button", { name: "Show password" }));
+  expect(password).toHaveAttribute("type", "text");
+  await user.clear(password);
+  await user.type(password, "different{Enter}");
+  expect(screen.getByRole("alert")).toHaveTextContent("demo email");
+  expect(fetch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Fill in" }));
+  expect(password).toHaveValue(demo.password);
+  const result = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(result.violations.map((v) => v.id)).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/login",
+    expect.objectContaining({ method: "POST", body: JSON.stringify(demo) }),
+  );
+  expect(onLogin).toHaveBeenCalledWith(state);
 });
 
 it("supports keyboard paste, privacy and sample import", async () => {

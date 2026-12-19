@@ -170,7 +170,10 @@ export default function Privacy({
       {error && <p role="alert">{error}</p>}
       {confirm ? (
         <div className="warning">
-          <p>Permanently delete all sources and results in this session?</p>
+          <p>
+            Permanently delete all sources and results in this session and sign
+            out?
+          </p>
           <div className="line">
             <button
               disabled={busy}

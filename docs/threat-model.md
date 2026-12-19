@@ -2,6 +2,8 @@
 
 Inputs, filenames, generated text, cookies, browser requests and uploaded calendar properties are untrusted. The machine owner, database operator and configured model provider are trust boundaries.
 
+Demo credentials are public. They let anyone start a new review and provide no identity verification. Each sign-in issues a fresh random session cookie. Tabs in the same browser profile share the review. Sign out before handing a shared device to someone else. Signing out deletes the current review and invalidates its cookie.
+
 | Threat | Control | Residual risk |
 |---|---|---|
 | Instructions hidden in uploads or notes | Delimited escaped JSON data, separate system instructions, no arbitrary tools, bounded read-only query schema, Pydantic validation, server-side ID checks | A plausible but wrong interpretation can still cite a real source. Review source links. |

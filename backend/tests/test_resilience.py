@@ -43,6 +43,7 @@ async def test_partial_results() -> None:
 def test_budget_preserves_sources() -> None:
     cfg = Settings(database_url="sqlite+aiosqlite://", llm_mode="gemini", token_budget=1)
     with TestClient(create_app(cfg, FakeLLMClient())) as c:
+        assert c.post("/api/login", json=c.get("/api/session").json()["demo"]).status_code == 200
         assert c.post("/api/sample", json={}).status_code == 200
         assert c.post("/api/analyze", json={}).status_code == 429
         assert c.get("/api/records").json()["total"] == 45

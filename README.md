@@ -2,7 +2,9 @@
 
 Yearline turns journals, calendar exports, expenses, activity logs and retrospectives into a review you can question. Open the evidence, challenge an interpretation, pin a version, plan the next four quarters and export a story from public material.
 
-**Two modes are available.** The default offline demo uses deterministic rules and requires no credentials. Set `LLM_MODE=gemini` and a server-side API key for generative analysis, conversational reasoning and narrative writing. The same code enforces citations, capacity checks and privacy in both modes.
+**Evaluator access** — Open [Yearline](https://yearline.onrender.com/) and select **Sign in**. The form displays and prefills the public demo credentials `demo@yearline.example` and `YearlineDemo`. Each browser receives an isolated review. The deployed app uses Gemini. Export your story before signing out, as signing out clears the session and its data.
+
+**Two modes are available.** The default offline demo uses deterministic rules and requires no API key. Set `LLM_MODE=gemini` and a server-side API key for generative analysis, conversational reasoning and narrative writing. Both modes use the same sign-in page and enforce citations, capacity checks and privacy.
 
 ## Quick start
 

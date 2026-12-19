@@ -190,6 +190,33 @@ nav button[aria-current]:after {
   padding: 9px 16px;
   min-height: 40px;
 }
+.account-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar .logout {
+  padding: 8px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+@media (max-width: 1080px) {
+  .logout span {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .account-actions {
+    gap: 0;
+  }
+  .bar .privacy {
+    padding-inline: 8px;
+  }
+  .bar .privacy svg {
+    display: none;
+  }
+}
 main {
   padding: 34px 0 18px;
   outline: none;
@@ -197,6 +224,130 @@ main {
 }
 .narrow {
   max-width: 920px;
+}
+.login {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  min-height: 100svh;
+  padding: 0;
+  background: #fffefa;
+}
+.login-intro {
+  padding: clamp(40px, 6vw, 100px);
+  background:
+    linear-gradient(#fff1e5 36%, transparent 62%),
+    url(/horizon.svg) right bottom / auto 67% no-repeat #fff1e5;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 30px;
+  font-weight: 760;
+  letter-spacing: -1.3px;
+}
+.login-intro h1 {
+  margin: clamp(42px, 9vh, 125px) 0 18px;
+  font-size: clamp(56px, 6.1vw, 100px);
+}
+.login-intro p {
+  color: #41344f;
+  font-size: 19px;
+  max-width: 390px;
+}
+.login-panel {
+  width: min(80%, 410px);
+  margin: auto;
+  padding: 42px 0;
+}
+.login-panel h2 {
+  font: 400 56px/1.08 "Instrument Serif", Georgia, serif;
+}
+.login-panel label {
+  margin: 18px 0 6px;
+}
+.login-panel input,
+.login-submit {
+  width: 100%;
+  min-height: 48px;
+}
+.password-input {
+  position: relative;
+}
+.password-input input {
+  padding-right: 50px;
+}
+.password-input .link {
+  position: absolute;
+  inset: 2px 3px 2px auto;
+  width: 44px;
+}
+.login-submit {
+  margin-top: 24px;
+}
+.demo-access {
+  padding: 12px 20px 19px;
+  background: var(--lav);
+  border-radius: 14px;
+  margin: 22px 0 16px;
+}
+.demo-access h3 {
+  font-size: 16px;
+}
+.demo-access dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+.demo-access dt {
+  color: var(--text);
+}
+.demo-access dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+@media (max-width: 800px), (max-height: 650px) {
+  main.login {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    padding: 0;
+  }
+  .login-intro {
+    padding: 23px 6%;
+    background: #fff1e5 url(/horizon.svg) center / 100% 100% no-repeat;
+  }
+  .login-brand {
+    font-size: 23px;
+  }
+  .login-brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .login-intro h1 {
+    font-size: clamp(34px, 7vw, 54px);
+    margin: 12px 0 0;
+  }
+  .login-intro p {
+    display: none;
+  }
+  .login-panel {
+    padding: 26px 0;
+    width: min(88%, 410px);
+  }
+  .login-panel h2 {
+    font-size: 43px;
+  }
+  .demo-access {
+    padding: 10px 12px 16px;
+  }
+  .demo-access dl {
+    font-size: 14px;
+    column-gap: 9px;
+  }
 }
 .hero {
   background: #ffefe0 url(/horizon.svg) center/100% 100% no-repeat;

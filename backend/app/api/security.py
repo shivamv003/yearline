@@ -86,7 +86,9 @@ class Security(BaseHTTPMiddleware):
         if origin and origin not in self.settings.origins:
             raise Problem("origin", "Origin not allowed.", 403)
         token = request.cookies.get(COOKIE, "")
-        if not re.fullmatch("[a-f0-9]{64}", token):
+        login = request.url.path == "/api/login" and request.method == "POST"
+        request.state.has_session_cookie = bool(re.fullmatch("[a-f0-9]{64}", token))
+        if login or not request.state.has_session_cookie:
             token = secrets.token_hex(32)
         key = hashlib.sha256(token.encode()).hexdigest()
         ip = request.client.host if request.client else "unknown"
@@ -106,7 +108,7 @@ class Security(BaseHTTPMiddleware):
             response.delete_cookie(
                 COOKIE, secure=self.settings.secure_cookie, httponly=True, samesite="strict"
             )
-        elif response.status_code < 400:
+        elif response.status_code < 300 and request.method == "POST":
             response.set_cookie(
                 COOKIE,
                 token,

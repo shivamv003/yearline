@@ -1,4 +1,11 @@
-import { lazy, Suspense, useState, useEffect, useCallback } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   CloudUpload,
@@ -8,22 +15,24 @@ import {
   BookOpen,
   ShieldCheck,
   LoaderCircle,
+  LogOut,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans/index.css";
 import "@fontsource/instrument-serif/latin-400.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import "./style.css";
-import Upload from "./Upload";
+import Login from "./Login";
 import {
   type Page,
   type State,
+  type Session,
   type Props,
   request,
   execute,
   message,
 } from "./api";
 const pages = {
-  Upload,
+  Upload: lazy(() => import("./Upload")),
   Insights: lazy(() => import("./Insights")),
   Ask: lazy(() => import("./Ask")),
   Plan: lazy(() => import("./Plan")),
@@ -38,7 +47,6 @@ const icons = {
 };
 const Privacy = lazy(() => import("./Privacy"));
 const labels: Record<string, string> = {
-  review: "Opening your review",
   analyze: "Checking patterns and evidence",
   upload: "Reading entries",
   sample: "Loading sample year",
@@ -48,7 +56,80 @@ const labels: Record<string, string> = {
   privacy: "Updating privacy",
 };
 export function App() {
-  const [state, update] = useState<State>(),
+  const [session, setSession] = useState<Session>();
+  const [error, setError] = useState("");
+  const channel = useRef<BroadcastChannel | null>(null);
+  const generation = useRef(0);
+  const load = useCallback(async () => {
+    const current = ++generation.current;
+    setSession(undefined);
+    setError("");
+    try {
+      const response = await request("session");
+      const result: Session = await response.json();
+      if (current === generation.current) setSession(result);
+    } catch (e) {
+      if (current === generation.current) setError(message(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    window.addEventListener("yearline:expired", load);
+    channel.current =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel("yearline-session")
+        : null;
+    channel.current?.addEventListener("message", load);
+    return () => {
+      channel.current?.close();
+      window.removeEventListener("yearline:expired", load);
+    };
+  }, [load]);
+
+  if (!session) {
+    return (
+      <main className="wrap">
+        {error ? (
+          <p role="alert">
+            {error} <button onClick={load}>Retry</button>
+          </p>
+        ) : (
+          <p role="status">Opening Yearline…</p>
+        )}
+      </main>
+    );
+  }
+  if ("demo" in session) {
+    return (
+      <Login
+        {...session}
+        onLogin={(review) => {
+          setSession({ review });
+          channel.current?.postMessage("changed");
+        }}
+      />
+    );
+  }
+  return (
+    <Workspace
+      initial={session.review}
+      onExit={() => {
+        channel.current?.postMessage("changed");
+        void load();
+      }}
+    />
+  );
+}
+
+function Workspace({
+  initial,
+  onExit,
+}: {
+  initial: State;
+  onExit: () => void;
+}) {
+  const [state, update] = useState(initial),
     [page, choose] = useState<Page>("Upload"),
     [busy, start] = useState(""),
     [error, fail] = useState(""),
@@ -71,7 +152,7 @@ export function App() {
         return true;
       } catch (e) {
         fail(message(e));
-        if (url === "story") update((s) => (s ? { ...s, story: null } : s));
+        if (url === "story") update((s) => ({ ...s, story: null }));
         return false;
       } finally {
         start("");
@@ -81,14 +162,27 @@ export function App() {
     [go],
   );
   useEffect(() => {
-    void run("review");
-  }, [run]);
+    document.getElementById("main")?.focus();
+  }, []);
   async function erase() {
-    await request("review", undefined, "DELETE");
-    open(false);
-    update(undefined);
-    go("Upload");
-    await run("review");
+    start("Signing out");
+    fail("");
+    try {
+      await request("review", undefined, "DELETE");
+      onExit();
+    } finally {
+      start("");
+    }
+  }
+  function signOut() {
+    if (
+      state.count &&
+      !window.confirm(
+        "Sign out and delete this session’s entries and results? Download your story first if you want to keep it.",
+      )
+    )
+      return;
+    void erase().catch((e: unknown) => fail(message(e)));
   }
   const View = pages[page];
   const status = (
@@ -101,8 +195,7 @@ export function App() {
       )}
       {error && (
         <div className="warning" role="alert">
-          {error}{" "}
-          {!state && <button onClick={() => run("review")}>Retry</button>}
+          {error}
         </div>
       )}
     </>
@@ -133,14 +226,24 @@ export function App() {
               );
             })}
           </nav>
-          <button
-            className="privacy"
-            disabled={!state}
-            onClick={() => open(true)}
-          >
-            <ShieldCheck />
-            Privacy
-          </button>
+          <div className="account-actions">
+            <button
+              className="privacy"
+              disabled={!!busy}
+              onClick={() => open(true)}
+            >
+              <ShieldCheck /> Privacy
+            </button>
+            <button
+              className="logout"
+              aria-label="Sign out"
+              title="Sign out"
+              disabled={!!busy}
+              onClick={signOut}
+            >
+              <LogOut /> <span>Sign out</span>
+            </button>
+          </div>
         </div>
       </header>
       <main
@@ -149,37 +252,33 @@ export function App() {
         className={"wrap " + (page !== "Upload" ? "narrow" : "")}
       >
         {!modal && status}
-        {state?.notices.map((s, i) => (
+        {state.notices.map((s, i) => (
           <p className="warning" key={i}>
             {s}
           </p>
         ))}
         <Suspense fallback={<p role="status">Loading…</p>}>
-          {state && (
-            <View
-              state={state}
-              busy={!!busy}
-              run={run}
-              go={go}
-              privacy={() => open(true)}
-              delta={delta}
-            />
-          )}
+          <View
+            state={state}
+            busy={!!busy}
+            run={run}
+            go={go}
+            privacy={() => open(true)}
+            delta={delta}
+          />
         </Suspense>
-        {state && (
-          <footer>
-            <span>Yearline</span>
-            <span>
-              {state.mode === "fake"
-                ? "Demo mode · Local analysis"
-                : "Powered by Gemini"}{" "}
-              · {state.ttl}h session
-            </span>
-          </footer>
-        )}
+        <footer>
+          <span>Yearline</span>
+          <span>
+            {state.mode === "fake"
+              ? "Demo mode · Local analysis"
+              : "Powered by Gemini"}{" "}
+            · {state.ttl}h session
+          </span>
+        </footer>
       </main>
       <Suspense fallback={null}>
-        {modal && state && (
+        {modal && (
           <Privacy
             close={() => open(false)}
             run={async (...args) => {

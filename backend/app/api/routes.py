@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from app.core.config import Problem, Settings
-from app.domain.models import Model, Text, Tone
+from app.domain.models import Model, Review, Text, Tone
 from app.ingestion.parse import Upload, ingest, samples
 from app.llm.client import Budgeted, LLMClient
 from app.privacy.rules import Rule, apply, omissions
@@ -19,6 +19,15 @@ from app.services.planner import plan
 from app.services.qa import ask
 from app.services.story import export, write_story
 from app.storage.repository import Repository, Workspace
+
+
+class DemoAccess(Model):
+    email: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=64, repr=False)
+
+
+# Intentionally public. Only the random session cookie identifies a review.
+DEMO = DemoAccess(email="demo@yearline.example", password="YearlineDemo")
 
 
 class Batch(Model):
@@ -85,6 +94,8 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
 
     async def workspace(request: Request) -> Workspace:
         ws = await repo.load(request.state.key)
+        if not ws.revision:
+            raise Problem("session_required", "Sign in to start a new review.", 401)
         ws.review.notices = []
         return ws
 
@@ -109,6 +120,21 @@ def router(repo: Repository, client: LLMClient, settings: Settings) -> APIRouter
     async def save(ws: Workspace) -> dict[str, object]:
         await repo.save(ws)
         return snapshot(ws, settings)
+
+    @api.get("/session")
+    async def session(request: Request) -> dict[str, object]:
+        if request.state.has_session_cookie:
+            ws = await repo.load(request.state.key)
+            if ws.revision:
+                ws.review.notices = []
+                return {"review": snapshot(ws, settings)}
+        return {"demo": DEMO.model_dump(), "mode": settings.llm_mode}
+
+    @api.post("/login")
+    async def login(request: Request, body: DemoAccess) -> dict[str, object]:
+        if body.email.strip().casefold() != DEMO.email or body.password != DEMO.password:
+            raise Problem("invalid_demo", "Use the demo email and password shown below.", 401)
+        return await save(Workspace(request.state.key, 0, Review(), []))
 
     @api.get("/review")
     async def review(ws: Annotated[Workspace, Depends(workspace)]) -> dict[str, object]:

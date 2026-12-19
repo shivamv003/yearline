@@ -19,6 +19,9 @@ def read(path: str, body: dict[str, str] | None = None) -> str:
 
 
 assert "Yearline" in read("")
+access = json.loads(read("api/session"))
+assert access["mode"] == "fake"
+assert json.loads(read("api/login", access["demo"]))["count"] == 0
 assert json.loads(read("api/review"))["mode"] == "fake"
 assert json.loads(read("api/sample", {}))["count"] == 45
 insights = json.loads(read("api/analyze", {}))["insights"]
@@ -43,4 +46,5 @@ with browser.open(
     Request(base + "api/review", method="DELETE"), timeout=10
 ) as response:
     assert json.load(response)["deleted"]
+assert "demo" in json.loads(read("api/session"))
 print("Yearline sample workflow passed.")

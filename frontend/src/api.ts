@@ -94,6 +94,13 @@ export interface State {
   }[];
   changed?: number;
 }
+export interface DemoCredentials {
+  email: string;
+  password: string;
+}
+export type Session =
+  | { review: State }
+  | { demo: DemoCredentials; mode: State["mode"] };
 export interface Props {
   state: State;
   busy: boolean;
@@ -116,6 +123,9 @@ export async function request(
     body: JSON.stringify(data),
   });
   if (!res.ok) {
+    if (res.status === 401 && url !== "login") {
+      window.dispatchEvent(new Event("yearline:expired"));
+    }
     const result: unknown = await res.json().catch(() => null);
     throw new Error(
       result && typeof result === "object" && "message" in result

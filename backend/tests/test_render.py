@@ -19,6 +19,11 @@ def test_render_origin_and_health() -> None:
         health = client.get("/healthz")
         assert health.json() == {"status": "ok", "mode": "gemini"}
         assert "set-cookie" not in health.headers
+        access = client.get("/api/session").json()
+        assert access["mode"] == "gemini"
+        login = client.post("/api/login", json=access["demo"], headers={"origin": origin})
+        assert "Secure" in login.headers["set-cookie"]
+        assert "HttpOnly" in login.headers["set-cookie"]
         loaded = client.post("/api/sample", json={}, headers={"origin": origin})
         assert loaded.status_code == 200
         assert "Secure" in loaded.headers["set-cookie"]
